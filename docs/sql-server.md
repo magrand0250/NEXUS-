@@ -26,6 +26,21 @@ El esquema contiene `SaveGame`, `Explorer`, `ExplorerAccount`, `Mission`, `Missi
 
 Prueba de supervivencia: crear una partida nueva, avanzar hasta cambiar posición/energía o recoger recursos, cerrar NEXUS, abrir de nuevo, elegir **Continuar** y verificar que el jugador, monstruos y recursos reaparezcan con el mismo estado. Luego comprobar las filas con `sql/002_verify_database.sql` y consultar `SaveGame`, `Explorer`, `MissionProgress`, `InventoryItem` y `ZoneProgress`. Verificar la eliminación desde el menú y confirmar que las filas dependientes se borraron en cascada.
 
+Para validar los rangos del estado, los nombres de perfil y los errores de conexión sin modificar la base de datos, ejecutar:
+
+```powershell
+dotnet run --project .\NEXUS.windowsforms.Tests\NEXUS.windowsforms.Tests.csproj --configuration Release
+```
+
+La prueba opcional de guardar/cargar/eliminar una ranura usa un nombre y un identificador temporales. Actívala solo con una conexión SQL Server funcional en `NEXUS_SQLSERVER`:
+
+```powershell
+$env:NEXUS_ENABLE_SQL_INTEGRATION = '1'
+dotnet run --project .\NEXUS.windowsforms.Tests\NEXUS.windowsforms.Tests.csproj --configuration Release
+```
+
+El proyecto de pruebas y su lista de comprobaciones están en `NEXUS.windowsforms.Tests/`.
+
 ## Estructura y seguridad
 
 - `NEXUS.windowsforms/Persistence/GameSaveSnapshot.cs`: instantánea serializable de la partida.

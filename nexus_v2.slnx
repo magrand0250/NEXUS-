@@ -1,4 +1,5 @@
 <Solution>
   <Project Path="NEXUS.windowsforms/NEXUS.windowsforms.csproj" />
+  <Project Path="NEXUS.windowsforms.Tests/NEXUS.windowsforms.Tests.csproj" />
   <Project Path="nexus_v2.csproj" />
 </Solution>

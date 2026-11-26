@@ -49,6 +49,14 @@ El juego gráfico guarda la partida al cerrar la misión y al cambiar de sector.
 4. Comprueba que la ubicación, recursos, monstruos y botín coincidan con el último guardado.
 5. Usa `sql/002_verify_database.sql` para consultar el estado almacenado y prueba la eliminación de la ranura.
 
+## Pruebas automatizadas
+
+```powershell
+dotnet run --project .\NEXUS.windowsforms.Tests\NEXUS.windowsforms.Tests.csproj --configuration Release
+```
+
+El conjunto verifica nombres de perfil, validación de instantáneas y manejo de errores de conexión. La integración opcional de guardar, cargar y eliminar usa una ranura temporal; revisa [las instrucciones de las pruebas](NEXUS.windowsforms.Tests/README.md).
+
 ## Documentación
 
 - [Persistencia SQL Server](docs/sql-server.md)
@@ -61,3 +69,5 @@ El juego gráfico guarda la partida al cerrar la misión y al cambiar de sector.
 - [Entregas](docs/entregas/)
 
 GitHub Actions compila la aplicación Windows Forms en cada push a `main`, en los pull requests y bajo ejecución manual.
+
+Las etiquetas `v*` activan la publicación de una versión Windows auto-contenida mediante GitHub Releases. SQL Server sigue siendo un requisito externo y se prepara con los scripts anteriores.
