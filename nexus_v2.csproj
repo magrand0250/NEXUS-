@@ -10,8 +10,12 @@
 
 	<ItemGroup>
 		<Compile Remove="NEXUS.windowsforms/**/*.cs" />
+		<Compile Remove="NEXUS.windowsforms.Tests/**/*.cs" />
+		<Compile Remove="tmp/**/*.cs" />
 		<EmbeddedResource Remove="NEXUS.windowsforms/**/*" />
+		<EmbeddedResource Remove="NEXUS.windowsforms.Tests/**/*" />
 		<None Remove="NEXUS.windowsforms/**/*" />
+		<None Remove="NEXUS.windowsforms.Tests/**/*" />
 	</ItemGroup>
 
 </Project>

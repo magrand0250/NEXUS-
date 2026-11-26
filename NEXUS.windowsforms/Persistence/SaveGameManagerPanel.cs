@@ -375,7 +375,9 @@ internal sealed class SaveGameManagerPanel : UserControl
     private async void CommitNewGame()
     {
         if (!creatingNewGame || busy) return;
-        var name = string.IsNullOrWhiteSpace(explorerNameInput.Text) ? "Explorador" : explorerNameInput.Text.Trim();
+        string name;
+        try { name = ExplorerName.Normalize(explorerNameInput.Text); }
+        catch (ArgumentException ex) { notice = ex.Message; Invalidate(); return; }
         busy = true;
         notice = "CARGANDO PROGRESO DE LA CUENTA...";
         Invalidate();

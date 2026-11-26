@@ -58,11 +58,10 @@ internal sealed class SqlServerSaveGameRepository
 
     public async Task<ExplorerAccountProgress> GetAccountProgressAsync(string explorerName, CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrWhiteSpace(explorerName)) throw new ArgumentException("El nombre del explorador es obligatorio.", nameof(explorerName));
+        var name = ExplorerName.Normalize(explorerName);
         await using var connection = new SqlConnection(connectionString);
         await connection.OpenAsync(cancellationToken);
         await EnsureAccountTableAsync(connection, cancellationToken);
-        var name = explorerName.Trim();
         var progress = await ReadAccountProgressAsync(connection, name, cancellationToken);
         if (progress is not null) return progress;
 
