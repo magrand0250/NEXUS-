@@ -7,4 +7,11 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
+
+	<ItemGroup>
+		<Compile Remove="NEXUS.windowsforms/**/*.cs" />
+		<EmbeddedResource Remove="NEXUS.windowsforms/**/*" />
+		<None Remove="NEXUS.windowsforms/**/*" />
+	</ItemGroup>
+
 </Project>

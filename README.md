@@ -1,28 +1,63 @@
 # NEXUS
 
-NEXUS es una aventura de exploración narrativa de ciencia ficción. El proyecto de Hito 3 ya implementa una misión de recuperación: el cadete atraviesa el Bosque de Cristal, las Ruinas de IRIS y la Zona de Anomalía para recuperar un núcleo y volver al punto de extracción. La evolución propuesta convierte esa lógica de consola en una experiencia gráfica de escritorio para Windows.
+NEXUS es un juego de exploración y combate de ciencia ficción para Windows. La solución contiene la simulación de consola Hito 3 en .NET 8 y una aplicación gráfica Windows Forms en .NET 10. La versión gráfica permite iniciar misiones, jugar en escenarios 2D y conservar partidas mediante SQL Server.
 
-## Estado actual
+## Estado del proyecto
 
-- Simulación de consola en C#/.NET 8: exploración por zonas, encuentros, energía, vida, experiencia, inventario y objetivos de una misión.
-- Prototipo inicial en C# Windows Forms/.NET 10 para Windows: menú con imagen, botones superpuestos para iniciar la simulación de consola, consultar mapas e información, cambiar el modo de ventana y salir.
-- La partida todavía no se guarda y la interfaz gráfica aún no contiene el juego completo.
+- Menú, selección de sector, misión, perfil del explorador, controles y configuración en Windows Forms.
+- Partida en tiempo real con salud, energía, armas, monedas, llave, enemigos, botín y objetivos de misión.
+- Gestor de ranuras para crear, listar, continuar y eliminar partidas.
+- Guardado transaccional en SQL Server y recuperación de la escena desde una instantánea JSON.
+- Esquema relacional y scripts de instalación y verificación en `sql/`.
 
-## Tecnologías
+## Requisitos
 
-C#, .NET 8 para la aplicación de consola H3; Windows Forms sobre `net10.0-windows` para el prototipo gráfico; SQL Server queda propuesto para persistir partidas en una etapa posterior. La solución actual está en `nexus_v2.slnx`.
+- Windows 10 o posterior.
+- .NET 10 SDK y carga de trabajo de escritorio para compilar la interfaz.
+- SQL Server Database Engine, con una base `NEXUS` preparada con el script SQL del proyecto.
+- .NET 8 SDK para ejecutar la simulación de consola Hito 3.
 
-## Ejecución
+## Preparar SQL Server
 
-En Windows, con el SDK de .NET 10 y la carga de trabajo de escritorio instalada, abre `nexus_v2.slnx` en Visual Studio y ejecuta el proyecto `NEXUS.windowsforms`. Para jugar directamente la versión H3, ejecuta `dotnet run --project nexus_v2.csproj` con el SDK .NET 8. El botón “Iniciar simulación” del prototipo gráfico busca el ejecutable de consola compilado en `bin/<configuración>/net8.0/nexus_v2.exe`; compila la solución completa antes de usarlo.
+1. Abre `sql/001_create_database.sql` en SQL Server Management Studio y ejecútalo con permisos para crear la base.
+2. Concede a la cuenta de ejecución permisos `SELECT`, `INSERT`, `UPDATE` y `DELETE` sobre la base `NEXUS`.
+3. Para una base `NEXUS` existente que aún no tenga la tabla de progreso de perfil, ejecuta `sql/003_explorer_account_progress.sql`.
+4. Comprueba tablas, catálogos y perfiles con `sql/002_verify_database.sql`.
+
+Sin configuración adicional, la aplicación usa la instancia local `SQLEXPRESS` con autenticación integrada. Para otra instancia, define la variable de entorno `NEXUS_SQLSERVER` antes de iniciarla. No guardes contraseñas ni cadenas privadas en Git.
+
+## Compilar y ejecutar
+
+```powershell
+dotnet build .\nexus_v2.slnx --configuration Release
+dotnet run --project .\NEXUS.windowsforms\NEXUS.windowsforms.csproj
+```
+
+Para ejecutar la versión de consola Hito 3:
+
+```powershell
+dotnet run --project .\nexus_v2.csproj
+```
+
+El juego gráfico guarda la partida al cerrar la misión y al cambiar de sector. Si el guardado falla, muestra el error y permite reintentar o salir sin guardar los últimos cambios.
+
+## Prueba manual de persistencia
+
+1. Inicia NEXUS, crea un perfil y una partida.
+2. Muévete y recoge un arma o recurso.
+3. Cierra la misión, vuelve a abrir NEXUS y elige la partida para continuar.
+4. Comprueba que la ubicación, recursos, monstruos y botín coincidan con el último guardado.
+5. Usa `sql/002_verify_database.sql` para consultar el estado almacenado y prueba la eliminación de la ranura.
 
 ## Documentación
 
+- [Persistencia SQL Server](docs/sql-server.md)
 - [Diseño del juego](docs/diseno-del-juego.md)
-- [Arquitectura actual H3](docs/arquitectura-actual.md)
+- [Arquitectura actual](docs/arquitectura-actual.md)
 - [Arquitectura propuesta](docs/arquitectura-propuesta.md)
-- [Modelo de datos SQL Server](docs/modelo-de-datos-propuesto.md)
-- [Análisis técnico y fuentes](docs/analisis-tecnico.md)
+- [Modelo de datos](docs/modelo-de-datos-propuesto.md)
+- [Análisis técnico](docs/analisis-tecnico.md)
 - [Evidencias y bocetos](docs/evidencias/)
+- [Entregas](docs/entregas/)
 
-Los PDF previos recibidos se conservan en `docs/` como material de referencia; los documentos Markdown de arriba son la documentación editable de referencia para las siguientes etapas.
+GitHub Actions compila la aplicación Windows Forms en cada push a `main`, en los pull requests y bajo ejecución manual.
