@@ -1,4 +1,5 @@
 using System.Data;
+using System.Text.Json;
 using Microsoft.Data.SqlClient;
 using NEXUS.windowsforms.Persistence;
 
@@ -7,6 +8,27 @@ Run("blank explorer name uses the default", () => Equal("Explorador", ExplorerNa
 Run("explorer name is trimmed", () => Equal("Nova", ExplorerName.Normalize("  Nova  ")));
 Run("80-character explorer name is accepted", () => Equal(80, ExplorerName.Normalize(new string('N', 80)).Length));
 Run("81-character explorer name is rejected", () => Throws<ArgumentException>(() => ExplorerName.Normalize(new string('N', 81))));
+Run("monster special attack state survives snapshot JSON round-trip", () =>
+{
+    var expected = new MonsterSnapshot
+    {
+        Name = "Acechador", WalkPhase = 1.25F, LaserCooldown = 2.5F, LaserCharge = 0.4F,
+        LaserFlash = 0.18F, LaserOriginX = 220F, LaserOriginY = 180F,
+        LaserTargetX = 310F, LaserTargetY = 240F
+    };
+    var json = JsonSerializer.Serialize(new GameSaveSnapshot { Monsters = [expected] }, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+    var restored = JsonSerializer.Deserialize<GameSaveSnapshot>(json, new JsonSerializerOptions(JsonSerializerDefaults.Web))
+        ?? throw new InvalidOperationException("Snapshot JSON could not be restored.");
+    var actual = restored.Monsters.Single();
+    Equal(expected.WalkPhase, actual.WalkPhase);
+    Equal(expected.LaserCooldown, actual.LaserCooldown);
+    Equal(expected.LaserCharge, actual.LaserCharge);
+    Equal(expected.LaserFlash, actual.LaserFlash);
+    Equal(expected.LaserOriginX, actual.LaserOriginX);
+    Equal(expected.LaserOriginY, actual.LaserOriginY);
+    Equal(expected.LaserTargetX, actual.LaserTargetX);
+    Equal(expected.LaserTargetY, actual.LaserTargetY);
+});
 await RunAsync("oversized account name is rejected before SQL connection", async () =>
 {
     var repository = new SqlServerSaveGameRepository("invalid connection string");
@@ -69,7 +91,7 @@ static async Task RunSqlIntegrationAsync()
     if (string.IsNullOrWhiteSpace(connectionString))
         throw new InvalidOperationException("NEXUS_SQLSERVER is required for the SQL integration check.");
 
-    var name = "AW-Test-" + Guid.NewGuid().ToString("N")[..12];
+    var name = "NEXUS-QA-" + Guid.NewGuid().ToString("N")[..12];
     var repository = new SqlServerSaveGameRepository(connectionString);
     await using var cleanupConnection = new SqlConnection(connectionString);
     await cleanupConnection.OpenAsync();

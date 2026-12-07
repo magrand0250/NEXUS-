@@ -169,17 +169,12 @@ try
     await using var command = new SqlCommand(saveSql, connection, transaction);
     AddSnapshotParameters(command, snapshot, json);
     await command.ExecuteNonQueryAsync(cancellationToken);
-    // El mismo método actualiza las tablas de proyección y confirma la transacción.
-    await transaction.CommitAsync(cancellationToken);
-}
-catch
-{
-    await transaction.RollbackAsync(CancellationToken.None);
-    throw;
 }
 ```
 
-**Funcionamiento:** abre `SqlConnection`, serializa el estado, inserta o actualiza `SaveGame`, vincula valores mediante parámetros tipados, agrupa las escrituras relacionadas en una transacción serializable y revierte ante excepción. El método completo actualiza también `Explorer`, `MissionProgress`, `ZoneProgress`, `InventoryItem` y `ExplorerAccount`.
+El fragmento omite comandos intermedios del método: `SaveAsync` también actualiza las tablas de proyección y confirma la transacción después de esas escrituras; en la rama de error ejecuta rollback y vuelve a lanzar la excepción.
+
+**Funcionamiento:** abre `SqlConnection`, serializa el estado, inserta o actualiza `SaveGame`, vincula valores mediante parámetros tipados y agrupa las escrituras relacionadas en una transacción serializable. El método completo actualiza también `Explorer`, `MissionProgress`, `ZoneProgress`, `InventoryItem` y `ExplorerAccount`.
 
 **Importancia en NEXUS:** conecta el ciclo de vida de la partida gráfica con SQL Server y evita concatenar datos del jugador en las sentencias. La cadena se obtiene de configuración externa; no se incluye una credencial en este informe.
 

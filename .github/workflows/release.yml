@@ -32,7 +32,7 @@ jobs:
         run: dotnet publish NEXUS.windowsforms/NEXUS.windowsforms.csproj --configuration Release --runtime win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true --output publish
 
       - name: Package release files
-        run: Compress-Archive -Path publish\* -DestinationPath NEXUS-v3.0.0-win-x64.zip -Force
+        run: Compress-Archive -Path publish\* -DestinationPath "NEXUS-$env:GITHUB_REF_NAME-win-x64.zip" -Force
 
       - name: Create GitHub Release and upload package
         uses: actions/github-script@v7
@@ -40,19 +40,21 @@ jobs:
           script: |
             const fs = require('fs');
             const tag = context.ref.replace('refs/tags/', '');
+            const assetName = `NEXUS-${tag}-win-x64.zip`;
+            const body = fs.readFileSync(`docs/releases/${tag}.md`, 'utf8');
             const release = await github.rest.repos.createRelease({
               owner: context.repo.owner,
               repo: context.repo.repo,
               tag_name: tag,
               name: `NEXUS ${tag}`,
-              body: 'Versión Windows auto-contenida de NEXUS. Requiere SQL Server Database Engine; prepara la base con sql/001_create_database.sql y configura NEXUS_SQLSERVER si no utilizas .\\SQLEXPRESS.',
+              body,
               draft: false,
-              prerelease: false
+              prerelease: tag.includes('-rc.')
             });
             await github.rest.repos.uploadReleaseAsset({
               owner: context.repo.owner,
               repo: context.repo.repo,
               release_id: release.data.id,
-              name: `NEXUS-${tag}-win-x64.zip`,
-              data: fs.readFileSync('NEXUS-v3.0.0-win-x64.zip')
+              name: assetName,
+              data: fs.readFileSync(assetName)
             });

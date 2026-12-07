@@ -11,9 +11,9 @@ internal sealed class GameForm : Form
     private const float WorldHeight = 768;
     private const float CameraZoom = 1.85F;
     private const float VisionRadius = 145;
-    private const float PlayerRadius = 9;
-    private const float PlayerSpeedWithEnergy = 120F;
-    private const float PlayerSpeedExhausted = 70F;
+    private const float PlayerRadius = 10;
+    private const float PlayerSpeedWithEnergy = 105F;
+    private const float PlayerSpeedExhausted = 62F;
     private const int MaxActiveMonsters = 12;
     private static readonly Color Neon = Color.FromArgb(61, 219, 255);
     private const string PistolsName = "Pistolas IRIS";
@@ -182,7 +182,14 @@ internal sealed class GameForm : Form
         ProfileGold = profileGold, ProfileKills = profileKills, Stars = stars, Experience = experience,
         HasWeapon = hasWeapon, WeaponName = weaponName, HasKey = hasKey, BaseOpen = baseOpen, MissionRewardClaimed = missionRewardClaimed, PlayerX = playerX, PlayerY = playerY,
         LocationName = locationName, DistanceSinceEnergy = distanceSinceEnergy, ElapsedSeconds = MissionElapsedSeconds,
-        Monsters = monsters.Select(m => new MonsterSnapshot { Name = m.Name, X = m.X, Y = m.Y, IsLarge = m.IsLarge, Health = m.Health, Alive = m.Alive, AttackTimer = m.AttackTimer }).ToList(),
+        Monsters = monsters.Select(m => new MonsterSnapshot
+        {
+            Name = m.Name, X = m.X, Y = m.Y, IsLarge = m.IsLarge, Health = m.Health,
+            Alive = m.Alive, AttackTimer = m.AttackTimer, WalkPhase = m.WalkPhase,
+            LaserCooldown = m.LaserCooldown, LaserCharge = m.LaserCharge, LaserFlash = m.LaserFlash,
+            LaserOriginX = m.LaserOrigin.X, LaserOriginY = m.LaserOrigin.Y,
+            LaserTargetX = m.LaserTarget.X, LaserTargetY = m.LaserTarget.Y
+        }).ToList(),
         Drops = drops.Select(d => new DropSnapshot { X = d.X, Y = d.Y, Kind = d.Kind.ToString(), Name = d.Name, Amount = d.Amount, CreatedAtUtc = d.CreatedAtUtc }).ToList()
     };
 
@@ -213,7 +220,22 @@ internal sealed class GameForm : Form
         gameOver = baseOpen || health == 0;
         locationName = state.LocationName; distanceSinceEnergy = Math.Max(0, state.DistanceSinceEnergy);
         monsters.Clear();
-        foreach (var m in state.Monsters) { var item = new Monster(m.Name, m.X, m.Y, m.IsLarge) { Health = Math.Clamp(m.Health, 0, m.IsLarge ? 200 : 100), Alive = m.Alive, AttackTimer = Math.Max(0, m.AttackTimer) }; monsters.Add(item); }
+        foreach (var m in state.Monsters)
+        {
+            var item = new Monster(m.Name, m.X, m.Y, m.IsLarge)
+            {
+                Health = Math.Clamp(m.Health, 0, m.IsLarge ? 200 : 100),
+                Alive = m.Alive,
+                AttackTimer = Math.Max(0, m.AttackTimer),
+                WalkPhase = m.WalkPhase,
+                LaserCooldown = Math.Max(0, m.LaserCooldown),
+                LaserCharge = Math.Max(0, m.LaserCharge),
+                LaserFlash = Math.Max(0, m.LaserFlash),
+                LaserOrigin = new PointF(m.LaserOriginX, m.LaserOriginY),
+                LaserTarget = new PointF(m.LaserTargetX, m.LaserTargetY)
+            };
+            monsters.Add(item);
+        }
         drops.Clear();
         foreach (var d in state.Drops)
             if (Enum.TryParse<DropKind>(d.Kind, out var kind))
@@ -399,15 +421,56 @@ internal sealed class GameForm : Form
     {
         foreach (var monster in monsters.Where(m => m.Alive))
         {
+            monster.LaserFlash = Math.Max(0, monster.LaserFlash - elapsed);
             var dx = playerX - monster.X;
             var dy = playerY - monster.Y;
             var distance = MathF.Sqrt(dx * dx + dy * dy);
+            if (distance > 48 && distance <= VisionRadius + 54)
+                monster.WalkPhase = (monster.WalkPhase + elapsed * 8.5F) % MathF.Tau;
             if (distance <= VisionRadius && !monster.AnnouncedToPlayer)
             {
                 monster.AnnouncedToPlayer = true;
                 GameAudio.PlayMonsterNotice(monster.IsLarge, 1 - distance / VisionRadius);
             }
-            if (distance > VisionRadius + 54 || distance < 0.1F) continue;
+            if (distance < 0.1F) continue;
+
+            if (monster.IsMedium)
+            {
+                if (monster.LaserCharge > 0)
+                {
+                    monster.LaserCharge = Math.Max(0, monster.LaserCharge - elapsed);
+                    if (monster.LaserCharge == 0)
+                    {
+                        monster.LaserFlash = 0.24F;
+                        var targetDistance = Distance(playerX, playerY, monster.LaserTarget.X, monster.LaserTarget.Y);
+                        if (targetDistance <= 22)
+                        {
+                            health = Math.Max(0, health - 30);
+                            GameAudio.PlayDamage();
+                            statusMessage = "¡Rayo ocular del Acechador! Vida −30.";
+                            if (health <= 0) EndGame();
+                        }
+                        monster.LaserCooldown = 3.2F;
+                    }
+                }
+                else
+                {
+                    monster.LaserCooldown = Math.Max(0, monster.LaserCooldown - elapsed);
+                    if (distance <= VisionRadius * 0.92F && monster.LaserCooldown <= 0)
+                    {
+                        monster.LaserCharge = 0.72F;
+                        var facingLeft = playerX < monster.X;
+                        var monsterArtWidth = 90F;
+                        var monsterArtHeight = 74F;
+                        monster.LaserOrigin = new PointF(
+                            monster.X + (facingLeft ? -1 : 1) * monsterArtWidth * 0.22F,
+                            monster.Y - monsterArtHeight * 0.26F);
+                        monster.LaserTarget = new PointF(playerX, playerY);
+                    }
+                }
+            }
+
+            if (distance > VisionRadius + 54) continue;
 
             if (distance > 48)
             {
@@ -777,7 +840,11 @@ internal sealed class GameForm : Form
         DrawBase(graphics, bounds, sx, sy);
         foreach (var drop in drops) DrawDrop(graphics, drop, bounds, sx, sy);
         foreach (var monster in monsters.Where(m => m.Alive && Distance(playerX, playerY, m.X, m.Y) <= VisionRadius))
+        {
+            if (monster.IsMedium && (monster.LaserCharge > 0 || monster.LaserFlash > 0))
+                DrawMonsterLaser(graphics, monster, bounds, sx, sy);
             DrawMonster(graphics, monster, bounds, sx, sy);
+        }
         if (Environment.TickCount64 < shotUntil)
             DrawLaserShot(graphics, bounds, sx, sy);
         DrawPlayer(graphics, player, sx, sy);
@@ -795,9 +862,9 @@ internal sealed class GameForm : Form
     private void DrawMonster(Graphics g, Monster monster, Rectangle bounds, float sx, float sy)
     {
         var p = ToScreen(monster.X, monster.Y, bounds, sx, sy);
-        var sprite = monster.IsLarge ? largeMonsterArtwork : smallMonsterArtwork;
-        var spriteWidth = (monster.IsLarge ? 90 : 55) * sx;
-        var spriteHeight = (monster.IsLarge ? 74 : 48) * sy;
+        var sprite = monster.IsLarge || monster.IsMedium ? largeMonsterArtwork : smallMonsterArtwork;
+        var spriteWidth = (monster.IsLarge ? 90 : monster.IsMedium ? 90 : 55) * sx;
+        var spriteHeight = (monster.IsLarge ? 74 : monster.IsMedium ? 74 : 48) * sy;
         var spriteBounds = new RectangleF(p.X - spriteWidth / 2, p.Y - spriteHeight / 2, spriteWidth, spriteHeight);
         using (var glow = new SolidBrush(Color.FromArgb(monster.IsLarge ? 56 : 38, 47, 194, 255)))
             g.FillEllipse(glow, p.X - spriteWidth * 0.38F, p.Y - spriteHeight * 0.35F, spriteWidth * 0.76F, spriteHeight * 0.72F);
@@ -811,7 +878,13 @@ internal sealed class GameForm : Form
         g.DrawImage(sprite, spriteBounds);
         g.Restore(imageState);
 
-        var barWidth = (monster.IsLarge ? 78 : 55) * sx;
+        // The supplied six-eyed stalker artwork is the medium monster. Add
+        // articulated, alternating legs over its lower silhouette so the walk
+        // cycle remains visible instead of being hidden behind its sprite.
+        if (monster.IsMedium)
+            DrawStalkerLegs(g, spriteBounds, sx, sy, monster.WalkPhase, facingPlayerFromLeft);
+
+        var barWidth = (monster.IsLarge ? 78 : monster.IsMedium ? 68 : 55) * sx;
         var barHeight = Math.Max(3, 5 * sy);
         var barX = p.X - barWidth / 2;
         var barY = p.Y - spriteHeight / 2 - barHeight - 5 * sy;
@@ -825,8 +898,8 @@ internal sealed class GameForm : Form
 
     private void DrawPlayer(Graphics g, PointF p, float sx, float sy)
     {
-        var width = 18 * sx;
-        var height = 36 * sy;
+        var width = 20 * sx;
+        var height = 40 * sy;
         using var glow = new SolidBrush(Color.FromArgb(78, 0, 190, 255));
         g.FillEllipse(glow, p.X - 8 * sx, p.Y - 5 * sy, 16 * sx, 10 * sy);
         var left = p.X - width / 2;
@@ -881,6 +954,76 @@ internal sealed class GameForm : Form
         g.TranslateTransform(-hip.X, -hip.Y);
         g.DrawImage(playerArtwork, destination, source, GraphicsUnit.Pixel);
         g.Restore(state);
+    }
+
+    private static void DrawStalkerLegs(Graphics g, RectangleF body, float sx, float sy, float phase, bool facingLeft)
+    {
+        var direction = facingLeft ? -1F : 1F;
+        var center = new PointF(body.Left + body.Width * 0.51F, body.Top + body.Height * 0.22F);
+        using var shadow = new Pen(Color.FromArgb(245, 12, 24, 42), Math.Max(3, 7 * sx)) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+        using var armor = new Pen(Color.FromArgb(250, 71, 119, 155), Math.Max(2, 4.5F * sx)) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+        using var edge = new Pen(Color.FromArgb(225, 38, 202, 237), Math.Max(1, 1.4F * sx)) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+        using var joints = new SolidBrush(Color.FromArgb(255, 66, 171, 207));
+        for (var i = 0; i < 2; i++)
+        {
+            var swing = MathF.Sin(phase + i * MathF.PI) * 8F;
+            foreach (var side in new[] { -1F, 1F })
+            {
+                var hip = new PointF(center.X + side * (7 + i * 9) * sx, center.Y + (i * 4) * sy);
+                var knee = new PointF(center.X + side * (17 + i * 10) * sx + swing * sx * direction,
+                    body.Top + body.Height * (0.30F + i * 0.06F));
+                var foot = new PointF(center.X + side * (22 + i * 12) * sx - swing * 0.60F * sx * direction,
+                    body.Top + body.Height * 0.46F + Math.Max(0, swing) * sy * 0.18F);
+                g.DrawLine(shadow, hip, knee);
+                g.DrawLine(armor, hip, knee);
+                g.DrawLine(edge, hip, knee);
+                g.DrawLine(shadow, knee, foot);
+                g.DrawLine(armor, knee, foot);
+                g.DrawLine(edge, knee, foot);
+                g.FillEllipse(joints, knee.X - 2.2F * sx, knee.Y - 2.2F * sy, 4.4F * sx, 4.4F * sy);
+            }
+        }
+    }
+
+    private static void DrawMonsterLaser(Graphics g, Monster monster, Rectangle bounds, float sx, float sy)
+    {
+        var from = ToScreen(monster.LaserOrigin.X, monster.LaserOrigin.Y, bounds, sx, sy);
+        var to = ToScreen(monster.LaserTarget.X, monster.LaserTarget.Y, bounds, sx, sy);
+        if (monster.LaserCharge > 0)
+        {
+            var pulse = 0.45F + 0.35F * MathF.Sin(Environment.TickCount64 / 75F);
+            using var aim = new Pen(Color.FromArgb((int)(155 * pulse), 255, 70, 130), Math.Max(1, 1.4F * sx)) { DashPattern = [4, 4] };
+            using var lockRing = new Pen(Color.FromArgb(220, 255, 88, 145), Math.Max(1, sx));
+            using var eyeGlow = new SolidBrush(Color.FromArgb((int)(150 + 100 * pulse), 255, 40, 130));
+            g.FillEllipse(eyeGlow, from.X - 5 * sx, from.Y - 5 * sy, 10 * sx, 10 * sy);
+            g.DrawLine(aim, from, to);
+            var size = (11 + 3 * MathF.Sin(Environment.TickCount64 / 55F)) * sx;
+            g.DrawEllipse(lockRing, to.X - size, to.Y - size, size * 2, size * 2);
+            g.DrawLine(lockRing, to.X - size * 1.5F, to.Y, to.X - size * 0.65F, to.Y);
+            g.DrawLine(lockRing, to.X + size * 0.65F, to.Y, to.X + size * 1.5F, to.Y);
+        }
+        else
+        {
+            var alpha = (int)(255 * Math.Clamp(monster.LaserFlash / 0.24F, 0F, 1F));
+            using var aura = new Pen(Color.FromArgb(alpha / 4, 255, 48, 112), Math.Max(8, 13 * sx));
+            using var core = new Pen(Color.FromArgb(alpha, 255, 65, 118), Math.Max(2, 4 * sx));
+            using var hot = new Pen(Color.FromArgb(alpha, 255, 235, 248), Math.Max(1, 1.4F * sx));
+            var beamDx = to.X - from.X;
+            var beamDy = to.Y - from.Y;
+            var beamLength = Math.Max(1, MathF.Sqrt(beamDx * beamDx + beamDy * beamDy));
+            var normalX = -beamDy / beamLength;
+            var normalY = beamDx / beamLength;
+            foreach (var eyeOffset in new[] { -3F, 0F, 3F })
+            {
+                var eyeStart = new PointF(from.X + normalX * eyeOffset * sx, from.Y + normalY * eyeOffset * sy);
+                g.DrawLine(aura, eyeStart, to);
+                g.DrawLine(core, eyeStart, to);
+                if (eyeOffset == 0) g.DrawLine(hot, eyeStart, to);
+            }
+            var impact = 10 * sx * (1.1F - monster.LaserFlash / 0.24F);
+            using var impactPen = new Pen(Color.FromArgb(alpha, 93, 239, 255), Math.Max(1, 2 * sx));
+            g.DrawEllipse(impactPen, to.X - impact, to.Y - impact, impact * 2, impact * 2);
+        }
     }
 
     private bool DisplayedFacingRight => Environment.TickCount64 < aimFacingUntil ? aimFacingRight : facingRight;
@@ -1558,11 +1701,18 @@ internal sealed class GameForm : Form
         public float X { get; set; } = x;
         public float Y { get; set; } = y;
         public bool IsLarge { get; } = isLarge;
+        public bool IsMedium => !IsLarge && Name.Equals("Acechador", StringComparison.OrdinalIgnoreCase);
         public int MaxHealth { get; } = isLarge ? 200 : 100;
         public int Health { get; set; } = isLarge ? 200 : 100;
         public bool Alive { get; set; } = true;
         public bool AnnouncedToPlayer { get; set; }
         public float AttackTimer { get; set; }
+        public float WalkPhase { get; set; }
+        public float LaserCooldown { get; set; }
+        public float LaserCharge { get; set; }
+        public float LaserFlash { get; set; }
+        public PointF LaserOrigin { get; set; }
+        public PointF LaserTarget { get; set; }
     }
 
     private enum AttackStyle { DualPistols, RifleBeam, PulseBurst, HeavyBlast, Sword }

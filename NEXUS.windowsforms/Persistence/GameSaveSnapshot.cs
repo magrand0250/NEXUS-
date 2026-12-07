@@ -36,6 +36,14 @@ internal sealed class MonsterSnapshot
     public int Health { get; set; }
     public bool Alive { get; set; }
     public float AttackTimer { get; set; }
+    public float WalkPhase { get; set; }
+    public float LaserCooldown { get; set; }
+    public float LaserCharge { get; set; }
+    public float LaserFlash { get; set; }
+    public float LaserOriginX { get; set; }
+    public float LaserOriginY { get; set; }
+    public float LaserTargetX { get; set; }
+    public float LaserTargetY { get; set; }
 }
 
 internal sealed class DropSnapshot
